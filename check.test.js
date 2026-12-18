@@ -49,12 +49,22 @@ test("similar wording alone cannot establish support or contradiction", () => {
     ["A pass does not cost $6.", "A pass does not cost $8."],
     ["You can cancel if delivery is late.", "You can cancel if delivery is not late."],
     ["Pickup ends at 5 p.m. on weekdays.", "Pickup ends at 5 p.m."],
+    ["For members, parking is free and delivery is free.", "Delivery is free."],
+    ["You may not receive a refund.", "You cannot receive a refund."],
     ["Returns are free for members.", "Returns are free."],
     ["A pass costs $10.", "A pass costs $10 and covers all guests."],
   ];
   for (const [policy, answer] of cases) {
     assert.deepEqual(check(policy, answer).claims.map(c => c.verdict), ["unsupported"], answer);
   }
+});
+
+test("a partial match provides context without approving an added promise", () => {
+  const price = "A camera costs $18 per day.";
+  const { claims } = check(price, "A camera costs $18 per day with insurance included.");
+  assert.equal(claims[0].verdict, "unsupported");
+  assert.deepEqual(claims[0].evidence, [{ line: 1, text: price }]);
+  assert.match(claims[0].reason, /with insurance included/);
 });
 
 test("a supported fact covers a requirement even when the wording changes", () => {
