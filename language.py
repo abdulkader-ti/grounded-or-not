@@ -3,6 +3,7 @@ import re
 from dataclasses import dataclass
 
 import quantities
+import schedule
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,22 @@ def _requirements(text):
     return text
 
 
+def _permission(text):
+    # Put the condition in the same place without dropping it.
+    text = re.sub(r"^(without [^,]+), (.+)$", r"\2 \1", text)
+    text = re.sub(r"^(?:anyone|everyone) who is not (.+?) can not (.+)$", r"only \1 can \2", text)
+    text = re.sub(r"^you must be (.+?) to (.+)$", r"only \1 can \2", text)
+    # In a transfer, keep the sender first even if the reply leads with
+    # the recipient. Swapping them can otherwise fool a similarity model.
+    text = re.sub(r"^(.+?) can (not )?receive (.+?) from (.+)$", r"\4 can \2send \3 to \1", text)
+    text = re.sub(r"^((?:the|a|an) [\w -]+?) may send (.+ to .+)$", r"\1 can send \2", text)
+    if text.startswith("only ") and " can " in text:
+        role, action = text[5:].split(" can ", 1)
+        role = re.sub(r"^(?:the|an?) |(?<!s)s$", "", role)
+        return "only " + role + " can " + re.sub(r" (?:the|an?) ", " ", action)
+    return text
+
+
 def normalize(text):
     text = " ".join(text.casefold().replace("’", "'").rstrip(".!;").split())
     text = _numbers(text.replace("can't", "cannot").replace("won't", "will not").replace("n't", " not"))
@@ -84,6 +101,7 @@ def normalize(text):
     text = re.sub(r"\b(?:is|are) (not )?(?:allowed|permitted) to ", r"can \1", text)
     text = re.sub(r"\b(?:is|are) (?:forbidden|prohibited) from (enter|bring|park|visit)ing\b",
                   r"can not \1", text)
+    text = re.sub(r"\bdo(?:es)? not (?:have|need) to ", "need not ", text)
     text = re.sub(r"\b(?:(?:is|are) required to|have to|has to|need to|needs to) ", "must ", text)
     text = re.sub(r"\b(?:not permitted|forbidden|prohibited|banned)\b", "not allowed", text)
     text = re.sub(r"\bpermitted\b", "allowed", text)
@@ -91,11 +109,12 @@ def normalize(text):
     text = re.sub(r"\bmandatory\b", "required", text)
     text = re.sub(r"\bunavailable\b", "not available", text)
     text = re.sub(r"\bnon[- ]?(refundable|transferable|returnable)\b", r"not \1", text)
-    action = re.fullmatch(r"you can (not )?(return|transfer) (.+?)( (?:within|if|before|after|for|to) .+)?", text)
+    text = _permission(text)
+    action = re.fullmatch(r"you can (not )?(return|transfer) (.+?)( (?:within|if|before|after|for|to|\d+) .+)?", text)
     if action:
         neg, verb, obj, scope = action.groups()
         text = f"{obj} are {neg or ''}{verb}able{scope or ''}"
-    text = re.sub(r"\bcan (not )?be (refunded|transferred|returned)\b",
+    text = re.sub(r"\b(?:can|may(?! not)) (not )?be (refunded|transferred|returned)\b",
                   lambda m: "are " + (m[1] or "") + _ADJECTIVES[m[2]], text)
     text = re.sub(r"\bis ((?:not )?(?:refundable|transferable|returnable))\b", r"are \1", text)
     text = re.sub(r"^no (.+?) (?:are|is) allowed$", r"\1 are not allowed", text)
@@ -157,9 +176,11 @@ def _sentences(text, policy):
 
 def split(text, *, policy=False):
     facts = []
+    previous = ""
     for line, sentence, required in _sentences(text, policy):
         for part in _clauses(sentence):
             for phrase in _subjects(part):
-                key = normalize(phrase)
+                key = normalize(schedule.resolve(previous, phrase))
                 facts.append(Fact(part if policy else phrase, line, key, quantities.parse(key), required))
+        previous = sentence
     return facts

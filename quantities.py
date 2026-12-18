@@ -28,7 +28,9 @@ class Quantity:
         if self.kind == "price":
             rate = f" per {self.unit}" if self.unit else ""
             return f"{self.currency}{number}{rate}" if self.currency else "no charge"
-        plural = "s" if self.kind == "duration" and number != 1 else ""
+        if self.unit.startswith("time per "):
+            return f"{number} {'time' if number == 1 else 'times'} per {self.unit[9:]}"
+        plural = "s" if self.unit in {"day", "business day", "calendar day", "minute", "week", "month", "year"} and number != 1 else ""
         return f"{number} {self.unit}{plural}"
 
 
@@ -104,8 +106,35 @@ def _duration(text):
             return
     else:
         return
-    if span := _bounds(amount, 60 if unit == "hour" else 1):
-        return Quantity("duration", subject, "minute" if unit == "hour" else unit, *span)
+    scale, target = {"hour": (60, "minute"), "week": (7, "day")}.get(unit, (1, unit))
+    if span := _bounds(amount, scale):
+        return Quantity("duration", subject, target, *span)
+
+
+def _window(text):
+    # An eligibility window has a starting event. Purchase and delivery can
+    # happen days apart, even when the number of days is identical.
+    m = re.fullmatch(r"(.+ are (?:returnable|refundable|transferable)) (within )?"
+                     r"(\d+) ((?:business )?day|week)s? (of|from|after) (.+)", text)
+    if m:
+        action, cap, n, unit, _, event = m.groups()
+        event = re.sub(r"^(?:they arrive|it arrives|the delivery)$", "delivery", event)
+        high = (Decimal(n), 0)
+        return Quantity("permission", f"{action} from {event}", unit, ZERO if cap else high, high)
+
+
+def conditional_price(policy, claim):
+    """Apply a free-service threshold to a particular purchase total."""
+    rule = re.fullmatch(rf"(\w+)s (?:of |totaling )?(over |at least )?([$£€])({NUMBER})( or more)? "
+                        r"(?:qualify for|get|include) free ([\w -]+)", policy)
+    order = re.fullmatch(rf"(?:an?|the) (\w+) (?:of|totaling) (?:exactly )?([$£€])({NUMBER}) "
+                         rf"(?:incurs a [$£€]({NUMBER}) ([\w -]+) (?:charge|fee)|gets free ([\w -]+))", claim)
+    if rule and order and (rule[1], rule[3], rule[6]) == (order[1], order[2], order[5] or order[6]):
+        bounds = _bounds(("at least " if rule[5] else rule[2] or "") + rule[4])
+        if not bounds[0] <= (Decimal(order[3]), 0) <= bounds[1]:
+            return "unsupported", "This price rule does not cover the stated total."
+        verdict = "contradicted" if Decimal(order[4] or 0) else "supported"
+        return verdict, f"The total qualifies for free {rule[6]}."
 
 
 def parse(text: str) -> Quantity | None:
@@ -113,12 +142,20 @@ def parse(text: str) -> Quantity | None:
                  r"typically|approximately|if|unless|except|when)\b", text):
         return None
     if " can " in text:
+        # Compare frequencies within the same period, preserving "calendar".
+        text = re.sub(r"\bonce\b(?= (?:per|in|a) )", "1 time", text)
+        text = re.sub(r"\btwice\b", "2 times", text)
+        if rate := re.fullmatch(r"(.+ can .+?) (?:up to )?(\d+) times? (?:per|a|in (?:the same|a)) "
+                                r"((?:calendar )?(?:day|week|month|year))", text):
+            action = re.sub(r" (?:a|an|your) ", " ", rate[1])
+            high = (Decimal(rate[2]), 0)
+            return Quantity("permission", action, "time per " + rate[3], ZERO, high)
         m = re.fullmatch(r"(.+ can [^,]+?) (up to |at most |a maximum of |no more than )?(\d+) ([a-z ]+)", text)
         if not m or re.search(r"\b(and|or|for|with)\b", m[4]):
             return None
         point = (Decimal(m[3]), 0)
         return Quantity("permission", m[1], m[4], ZERO if m[2] else point, point)
-    return _price(text) or _duration(text)
+    return _window(text) or _price(text) or _duration(text)
 
 
 def compare(policy: Quantity | None, claim: Quantity | None) -> tuple[str, str] | None:

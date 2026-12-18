@@ -1,4 +1,5 @@
 .venv/
+.runner/
 __pycache__/
 .model/
 *.pyc

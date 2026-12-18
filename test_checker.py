@@ -165,6 +165,54 @@ class CheckerTests(unittest.TestCase):
                     expected = "contradicted"
                 self.assertEqual(self.claim(policy, answer)["verdict"], expected, (policy, answer))
 
+    def test_hours_follow_the_correct_day_and_keep_the_quote(self):
+        policy = "The pool closes at 9 pm on weekdays.\nOn weekends it closes at 6 pm."
+        for day, verdict in [("Friday", "contradicted"), ("Saturday", "supported")]:
+            result = self.claim(policy, f"The pool closes at 18:00 on {day}.")
+            self.assertEqual(result["verdict"], verdict)
+            self.assertEqual(result["evidence"][0]["line"], 1 if day == "Friday" else 2)
+        self.assertEqual(self.claim(policy, "The pool closes at 6 pm.")["verdict"], "unsupported")
+
+    def test_before_and_by_differ_at_the_cutoff(self):
+        rule = "We ship parcels received before 3 pm on weekdays the same day."
+        reply = "A parcel received at 3 pm on Monday ships that Monday."
+        self.assertEqual(self.claim(rule, reply)["verdict"], "unsupported")
+        self.assertEqual(self.claim(rule.replace("before", "by"), reply)["verdict"], "supported")
+
+    def test_clock_starts_at_a_named_event(self):
+        rule = "Unopened games may be returned within 14 days of delivery."
+        reply = "You can return unopened games 12 days after delivery."
+        self.assertEqual(self.claim(rule, reply)["verdict"], "supported")
+        self.assertEqual(self.claim(rule, reply.replace("delivery", "purchase"))["verdict"], "unsupported")
+        self.assertEqual(self.claim(rule, reply.replace("12", "15"))["verdict"], "contradicted")
+
+    def test_frequency_and_threshold(self):
+        rule = "You may change your plan once per month."
+        self.assertEqual(self.claim(rule, "You can change your plan twice a month.")["verdict"], "contradicted")
+        rule = "Orders of £35 or more qualify for free postage."
+        reply = "An order of £35 incurs a £4 postage fee."
+        self.assertEqual(self.claim(rule, reply)["verdict"], "contradicted")
+        self.assertEqual(self.claim(rule, reply.replace("£35", "£34"))["verdict"], "unsupported")
+
+    def test_selecting_an_option_preserves_eligibility(self):
+        rule = "You can choose a voucher or a replacement."
+        self.assertEqual(self.claim(rule, "A voucher is an option.")["verdict"], "supported")
+        for policy, reply in [
+            ("Paid members can rent scooters or bikes.", "You may rent scooters."),
+            ("Premium plans include phone and email support.", "You can get phone support."),
+            ("We support email and phone calls for billing issues.", "You can call us for support."),
+            ("We provide free installation for annual subscriptions.", "Installation is free."),
+            ("Screen replacements cost $50 plus tax.", "It costs $50 including tax to replace a screen."),
+        ]:
+            with self.subTest(policy=policy):
+                self.assertEqual(self.claim(policy, reply)["verdict"], "unsupported")
+
+    def test_access_level_and_object_must_match(self):
+        policy = "Contractors have read-only access to shared reports."
+        for action, expected in [("view", "supported"), ("edit", "contradicted")]:
+            self.assertEqual(self.claim(policy, f"Contractors can {action} shared reports.")["verdict"], expected)
+        self.assertEqual(self.claim(policy, "Contractors can edit private reports.")["verdict"], "unsupported")
+
     def test_cli_returns_the_same_json_as_the_function(self):
         with tempfile.TemporaryDirectory() as folder:
             ref, reply = Path(folder, "policy.txt"), Path(folder, "answer.txt")

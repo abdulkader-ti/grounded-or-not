@@ -9,6 +9,7 @@ import sys
 
 from language import Fact, SCOPE, split
 import quantities
+import schedule
 from inference import infer
 
 
@@ -16,7 +17,8 @@ def terms(fact):
     # Exclude amounts: a matching dollar amount on the wrong product is a trap.
     words = re.findall(r"[a-z]+", fact.key)
     ignore = "the a an to is are be can must not you we for on of in and it per".split()
-    return Counter(w for w in words if w not in ignore)
+    return Counter(re.sub(r"(?<![sui])s$", "", w) if len(w) > 4 else w
+                   for w in words if w not in ignore)
 
 
 class Policy:
@@ -45,6 +47,14 @@ def compare(rule: Fact, claim: Fact):
     a, b = rule.key, claim.key
     if a == b:
         return "supported", "The wording matches." if rule.text == claim.text else "The normalized statements match."
+    if result := schedule.compare(a, b):
+        return result
+    if read := re.fullmatch(r"(.+?) (?:has|have) read-only access to (.+)", a):
+        access = re.fullmatch(r"(.+?) can (not )?(read|view|edit|modify|write to|delete) (.+)", b)
+        if access and (read[1], read[2]) == (access[1], access[4]):
+            allowed = access[3] in {"read", "view"}
+            ok = allowed != bool(access[2])
+            return ("supported" if ok else "contradicted"), "Read-only access permits viewing but excludes changes."
     if re.fullmatch(r".+ only (?:before|after) .+", a):
         opposite = a.replace(" only before ", " after ").replace(" only after ", " before ")
         if opposite == b:
@@ -53,7 +63,7 @@ def compare(rule: Fact, claim: Fact):
         return None
     if a.replace(" not ", " ", 1) == b or b.replace(" not ", " ", 1) == a:
         return "contradicted", "The policy states the opposite."
-    return quantities.compare(rule.amount, claim.amount)
+    return quantities.compare(rule.amount, claim.amount) or quantities.conditional_price(a, b)
 
 
 def difference(rule, claim):
@@ -83,10 +93,13 @@ def assess(policy, claim, use_model=False):
             return hits[verdict]
     if ranked:
         score, rule = ranked[0]
-        if use_model and score > 0:
-            result = infer(rule, claim)
-            if result:
-                return *result, [rule.cite()], "model"
+        if use_model:
+            for similarity, candidate in ranked[:2]:
+                if similarity <= 0 or similarity < score * 0.5:
+                    break
+                result = infer(candidate, claim)
+                if result:
+                    return *result, [candidate.cite()], "model"
         if score > 0 and (len(terms(rule) & terms(claim)) >= 2 or score >= 0.65):
             return "unsupported", difference(rule, claim), [rule.cite()], "review"
     return "unsupported", "No policy statement verifies this claim.", [], "review"
@@ -134,7 +147,7 @@ def check(reference: str, answer: str, *, use_model=True) -> dict:
 def covers(claim, rule, use_model):
     result = compare(claim, rule)
     if not result and use_model and terms(claim).keys() & terms(rule).keys():
-        result = infer(rule, claim)
+        result = infer(claim, rule)
     return result and result[0] == "supported"
 
 
