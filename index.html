@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Compare a support reply with a policy, one claim at a time. Runs in your browser.">
+  <title>Grounded or not?</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M4 19L15 31L36 6' fill='none' stroke='%23284fc7' stroke-width='6'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="demo.js"></script>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Grounded <em>or not?<svg viewBox="0 0 145 14" aria-hidden="true">
+        <path d="M2 11Q52 -1 140 4Q99 3 61 10"/>
+      </svg></em></h1>
+      <p>Check a support reply against a policy, one claim at a time.</p>
+    </div>
+    <a href="https://github.com/abdulkader-ti/grounded-or-not">View on GitHub <span aria-hidden="true">↗</span></a>
+  </header>
+
+  <main>
+    <section aria-label="Inputs">
+      <div class="toolbar">
+        <label for="example">Example</label>
+        <select id="example"></select>
+        <button id="reset">Reset</button>
+      </div>
+      <label for="policy">Reference policy</label>
+      <textarea id="policy" rows="6" placeholder="Paste the policy here…" spellcheck="false" aria-describedby="hint"></textarea>
+      <p id="hint">Start a line with <code>!</code> and a space to mark it as required.</p>
+      <label for="answer">AI answer</label>
+      <textarea id="answer" rows="4" placeholder="Paste the answer here…" spellcheck="false"></textarea>
+      <p class="local">Checks run as you type. Your text stays in this tab.</p>
+    </section>
+
+    <section aria-label="Results">
+      <div class="toolbar">
+        <h2>Claim review</h2>
+        <span id="count" role="status"></span>
+        <button id="toggle" aria-controls="results">View JSON</button>
+      </div>
+      <div id="results"></div>
+      <noscript>Enable JavaScript to run the checker in this browser.</noscript>
+    </section>
+  </main>
+
+  <footer>
+    <details>
+      <summary>How does the checker decide?</summary>
+      <p>Each claim needs a whole matching policy statement. The checker recognizes small changes like “three” to “3” and “you may” to “you can”. A reversed permission or a changed fixed price can trigger a contradiction.</p>
+      <p>Unsupported means the checker couldn’t verify the wording. It can miss valid paraphrases, so read the policy before rejecting an answer. Select a line number to see the original text.</p>
+    </details>
+  </footer>
+</body>
+</html>
