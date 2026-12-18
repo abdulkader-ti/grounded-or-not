@@ -44,11 +44,23 @@ function citation({ line, text }) {
   return source;
 }
 
-function review({ verdict, text, reason, evidence }) {
+function review({ verdict, text, reason, evidence, edit }, start) {
   const row = element("article", "", verdict);
   row.append(element("h3", verdict), element("p", text, "claim"));
-  if (verdict === "unsupported") row.append(element("p", reason, "reason"));
+  if (text !== evidence[0]?.text || verdict !== "supported") {
+    row.append(element("p", reason, "reason"));
+  }
   row.append(...evidence.map(citation));
+  if (edit) {
+    const button = element("button", "Try " + edit.from + " → " + edit.to, "edit");
+    button.title = "The checker supports this edit. " + edit.text;
+    button.onclick = () => {
+      answer.setRangeText(edit.text, start, start + text.length, "select");
+      answer.focus();
+      render();
+    };
+    row.append(button);
+  }
   return row;
 }
 
@@ -64,7 +76,12 @@ function render() {
     return;
   }
   if (!claims.length) results.append(element("p", "Enter an answer to check its claims.", "empty"));
-  results.append(...claims.map(review));
+  let cursor = 0;
+  for (const claim of claims) {
+    const start = answer.value.indexOf(claim.text, cursor);
+    results.append(review(claim, start));
+    cursor = start + claim.text.length;
+  }
   if (missing.length) {
     const row = element("article", "", "missing");
     row.append(element("h3", "Required but missing"), ...missing.map(citation));

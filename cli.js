@@ -9,10 +9,11 @@ if (args.length === 0) {
   for (const { name, policy, answer } of examples) {
     const { claims, missing } = check(policy, answer);
     console.log("\n" + name);
-    for (const { text, verdict, evidence, reason } of claims) {
+    for (const { text, verdict, evidence, reason, edit } of claims) {
       console.log("  " + verdict.padEnd(13) + text);
       for (const fact of evidence) console.log("    Line " + fact.line + ": " + fact.text);
       if (verdict !== "supported") console.log("    " + reason);
+      if (edit) console.log("    Supported edit: " + edit.text);
     }
     for (const fact of missing) console.log("  missing      " + fact.text);
   }

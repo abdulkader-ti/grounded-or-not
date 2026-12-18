@@ -7,13 +7,25 @@ export const examples = [
   {
     name: "Mixed",
     policy: rentals,
-    answer: "You can rent a camera for up to three days. A tripod costs $18 per day, and delivery is free.",
+    answer: "You can rent a camera for up to three days. Tripods cost $18 each day, and delivery is free.",
     expected: ["supported", "contradicted", "unsupported"],
+  },
+  {
+    name: "Overpromise",
+    policy: "Refunds take 3–5 business days.",
+    answer: "Refunds take at most 4 business days.",
+    expected: ["unsupported"],
+  },
+  {
+    name: "Rental limit",
+    policy: "You may rent a canoe for up to 3 days.",
+    answer: "You can rent a canoe for 2 days. You can rent a canoe for 4 days.",
+    expected: ["supported", "contradicted"],
   },
   {
     name: "Supported",
     policy: rentals,
-    answer: "A tripod costs $6 per day. You can't reserve equipment by phone.",
+    answer: "The daily rate for a tripod is six dollars. You can't reserve equipment by phone.",
     expected: ["supported", "supported"],
   },
   {

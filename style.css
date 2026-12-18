@@ -63,6 +63,8 @@ h3::before {
 .reason, .source { margin-top: 9px; color: var(--muted); font-size: 14px; }
 .source { display: flex; align-items: baseline; gap: 10px; }
 .citation { flex: none; font: 13px/1.5 ui-monospace, monospace; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+.edit { margin-top: 13px; padding: 5px 12px; border-radius: 5px; background: #e7edff; }
+.edit:hover { background: #dbe5ff; text-decoration: none; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.6 ui-monospace, monospace; }
 .empty { color: var(--muted); padding: 24px 0; }
 
