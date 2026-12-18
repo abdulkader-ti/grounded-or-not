@@ -1,47 +1,48 @@
 # Grounded or not?
 
-[Try the checker](https://abdulkader-ti.github.io/grounded-or-not/) · [Read the matching rules](check.js) · [See the tests](check.test.js)
+[Try the checker](https://abdulkader-ti.github.io/grounded-or-not/) · [Matching rules](check.js) · [Quantity comparisons](quantity.js)
 
-A camera costs $18 a day. A tripod costs $6. If a support reply says the **tripod costs $18**, every word and number appears in the policy. The price is still wrong.
+Changing “per day” to “each day” broke the first version. It lost the match whether the price was right or wrong.
 
-That example shaped the main rule here. Each claim needs a match in **one policy statement**. The checker never borrows a price from another line.
+Now try the **Mixed** example. The camera costs $18 per day and the tripod costs $6. The reply says “Tripods cost $18 each day.” Click **Line 3** to see the evidence, then **Try $18 → $6**. The price verdict changes. The free delivery promise still has no support.
 
 ## Run it
 
-With Node.js 20 or newer, run all six examples from the project directory.
+With Node.js 20 or newer, run the eight examples from the project directory.
 
 ```sh
 node cli.js
 ```
 
-Run the tests with `node --test`. There are no dependencies, API keys or install steps.
+There are no packages to install or API keys to supply. The demo runs entirely in the browser.
 
-To check your own text, run `node cli.js policy.txt answer.txt` with two UTF-8 files. It prints JSON. The browser and CLI both call `check(reference, answer)` from [check.js](check.js).
+To check two UTF-8 files, run `node cli.js policy.txt answer.txt`. It prints the JSON returned by `check(reference, answer)`. Each claim has its original text, verdict, reason, source passages with line numbers and an optional suggested edit.
 
-## What comes back
+## What counts as support?
 
-The [mixed example](examples.js) has two sentences and three claims.
+Each claim needs evidence from a single policy statement. The checker splits simple compound sentences, normalizes common wording and checks for negation. For quantities it also compares the subject, unit and possible values.
 
-| Claim | Verdict | Why |
+Try **Overpromise**. The policy says refunds take **3–5 business days**.
+
+| The reply promises | Verdict | Reason |
 | --- | --- | --- |
-| You can rent a camera for up to three days. | Supported | Line 1 allows up to 3 days. |
-| A tripod costs $18 per day | Contradicted | Line 3 says $6 per day. |
-| delivery is free. | Unsupported | The policy says nothing about delivery. |
+| At most 2 business days | Contradicted | Even day 3 misses the deadline. |
+| At most 4 business days | Unsupported | Day 5 is a counterexample. |
+| At most 5 business days | Supported | Every possible refund day fits. |
 
-Each result includes the original claim, a verdict, a reason and any relevant policy quotes with line numbers. In the demo, click a line number to select the passage. Try changing the tripod price to `$6.00`.
+A permission works differently. If you can borrow up to three books, borrowing two is allowed. If a repair takes up to three days, a two-day turnaround isn't guaranteed.
 
-**Unsupported** means the checker couldn't verify the claim. It also uses this verdict when two policy statements disagree, with both quotes for review.
+Two more checks use the same comparison in different ways.
 
-To flag omissions, start a policy line with `!` and a space, as in `! You must bring photo ID.` The `missing` list contains marked facts that no supported claim covers. Only the caller knows which facts the customer needs.
+- **Suggested edits.** When a claim contains one numeral, try numbers from its cited rule. Offer an edit only if the revised claim passes a fresh check against the whole policy.
+- **Missing facts.** Start a policy line with `!` and a space to require it. Check coverage in reverse. “Within six days” can be true while still leaving out a required five-day guarantee.
 
-## How it decides
+## How I checked it
 
-1. Split on line breaks and sentence boundaries. Split some joined clauses when both have a subject and a recognizable verb. Keep common conditions attached.
-2. Compare the wording in order after normalizing case, punctuation, contractions, small numbers and a few permission phrases. Keep units and negation.
-3. Check for a direct reversal or a different fixed value in the same statement. A shared opening alone can explain a miss, like an added “with insurance included”, but can't establish support.
+`node --test` runs the examples and regression tests. One test rewrites a rate seven ways, then swaps in the wrong price for each. Another checks all 441 pairs of windows on a six-day calendar by counting days independently of the interval code.
 
-## Where it breaks
+`node evaluate.js` prints every miss on [30 additional synthetic cases](evaluate.js). The [first version](https://github.com/abdulkader-ti/grounded-or-not/tree/c1be9ba) matched 13 labels. The revised version matched 29. Codex generated these cases separately from the development examples. They cover specific English constructions, so the score says little about performance on real support tickets.
 
-“Returns are free” and “We cover the cost of returns” mean much the same thing here. This checker misses that paraphrase. It can also approve too much if a condition is on a separate line. Keep a rule and its exceptions together.
+The miss is useful. “All studio bookings are final and cannot be refunded” contradicts “Studio bookings are refundable.” The checker flags it as unsupported because it misses the paraphrase. It can also lose a condition written on a separate line. I'd next test how often exceptions get separated from their rules in longer policies.
 
-With more time, I'd build a small set of paraphrases paired with near misses, like “five days” versus “five business days”. I'd use it to measure how many valid replies a broader matcher recovers and how many wrong ones it lets through.
+The quantity representation borrows an idea from [EQUATE](https://aclanthology.org/K19-1033/). The paired edits follow the behavioral testing approach in [CheckList](https://aclanthology.org/2020.acl-main.442/).
